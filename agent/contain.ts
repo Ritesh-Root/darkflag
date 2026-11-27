@@ -135,7 +135,7 @@ export function plan(findings: Finding[], prod: Map<string, boolean>, prodEnv: s
       const pr = ['pr', 'create', '--fill', '--head', branch];
       actions.push(action({
         title: `WRAP ${f.route} in new kill switch ${flag}`,
-        why: `${f.route} is live with no flag, so nothing can turn it off without a deploy.`,
+        why: `${f.route} is live with no flag, so nothing can turn it off without a deploy.${process.env.DARKFLAG_OPEN_PR === '1' ? ' The branch will be pushed and a PR opened.' : ' The PR step runs only with DARKFLAG_OPEN_PR=1.'}`,
         commands: [
           preview(create),
           `edit ${f.file}:${f.line}  + if (!(await isOn('${flag}'))) return res.status(404).end();`,
@@ -149,10 +149,16 @@ export function plan(findings: Finding[], prod: Map<string, boolean>, prodEnv: s
           git('switch', '-c', branch);
           writeFileSync(target, patched);
           git('commit', '-m', message, '--', target);
+          // Opening a PR publishes the branch, so it is opt-in on top of the approval.
+          if (process.env.DARKFLAG_OPEN_PR !== '1') {
+            console.log(`  (no PR opened: set DARKFLAG_OPEN_PR=1, or run git push -u origin ${branch} && gh ${pr.join(' ')})`);
+            return;
+          }
           try {
-            execFileSync('gh', pr, { stdio: 'inherit' });
-          } catch {
-            console.log(`  (no PR opened: push ${branch} and open one by hand)`);
+            git('push', '-u', 'origin', branch);
+            execFileSync('gh', pr, { stdio: 'inherit', env: { ...process.env, GH_PROMPT_DISABLED: '1' } });
+          } catch (e) {
+            console.log(`  (no PR opened: ${(e as Error).message.split('\n')[0]})`);
           }
         },
       }));

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="526" viewBox="0 0 1000 526" role="img" aria-label="Animated terminal: darkflag scan finds a flag-hidden data leak and proposes human-approved containment">
+<style>.t{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre}@keyframes k0{0%,0.00%{opacity:0}1.50%,94%{opacity:1}100%{opacity:0}}.l0{animation:k0 20.0s linear infinite}@keyframes k1{0%,8.00%{opacity:0}9.50%,94%{opacity:1}100%{opacity:0}}.l1{animation:k1 20.0s linear infinite}@keyframes k2{0%,12.00%{opacity:0}13.50%,94%{opacity:1}100%{opacity:0}}.l2{animation:k2 20.0s linear infinite}@keyframes k3{0%,18.00%{opacity:0}19.50%,94%{opacity:1}100%{opacity:0}}.l3{animation:k3 20.0s linear infinite}@keyframes k4{0%,25.00%{opacity:0}26.50%,94%{opacity:1}100%{opacity:0}}.l4{animation:k4 20.0s linear infinite}@keyframes k5{0%,29.00%{opacity:0}30.50%,94%{opacity:1}100%{opacity:0}}.l5{animation:k5 20.0s linear infinite}@keyframes k6{0%,34.00%{opacity:0}35.50%,94%{opacity:1}100%{opacity:0}}.l6{animation:k6 20.0s linear infinite}@keyframes k7{0%,38.00%{opacity:0}39.50%,94%{opacity:1}100%{opacity:0}}.l7{animation:k7 20.0s linear infinite}@keyframes k8{0%,40.00%{opacity:0}41.50%,94%{opacity:1}100%{opacity:0}}.l8{animation:k8 20.0s linear infinite}@keyframes k9{0%,41.50%{opacity:0}43.00%,94%{opacity:1}100%{opacity:0}}.l9{animation:k9 20.0s linear infinite}@keyframes k10{0%,45.00%{opacity:0}46.50%,94%{opacity:1}100%{opacity:0}}.l10{animation:k10 20.0s linear infinite}@keyframes k11{0%,46.50%{opacity:0}48.00%,94%{opacity:1}100%{opacity:0}}.l11{animation:k11 20.0s linear infinite}@keyframes k12{0%,52.00%{opacity:0}53.50%,94%{opacity:1}100%{opacity:0}}.l12{animation:k12 20.0s linear infinite}@keyframes k13{0%,60.00%{opacity:0}61.50%,94%{opacity:1}100%{opacity:0}}.l13{animation:k13 20.0s linear infinite}@keyframes k14{0%,63.00%{opacity:0}64.50%,94%{opacity:1}100%{opacity:0}}.l14{animation:k14 20.0s linear infinite}@keyframes k15{0%,65.00%{opacity:0}66.50%,94%{opacity:1}100%{opacity:0}}.l15{animation:k15 20.0s linear infinite}@keyframes k16{0%,71.00%{opacity:0}72.50%,94%{opacity:1}100%{opacity:0}}.l16{animation:k16 20.0s linear infinite}@keyframes k17{0%,75.00%{opacity:0}76.50%,94%{opacity:1}100%{opacity:0}}.l17{animation:k17 20.0s linear infinite}</style>
+<rect width="1000" height="526" rx="12" fill="#0b0f17" stroke="#232b3b"/>
+<rect width="1000" height="36" rx="12" fill="#151b27"/><rect y="24" width="1000" height="12" fill="#151b27"/>
+<circle cx="22" cy="18" r="6" fill="#ff5f57"/><circle cx="42" cy="18" r="6" fill="#febc2e"/><circle cx="62" cy="18" r="6" fill="#28c840"/>
+<text class="t" x="500.0" y="23" fill="#7d879c" font-size="13" text-anchor="middle">darkflag — zsh</text>
+<text class="t l0" x="24" y="64" fill="#e8ecf4" font-size="14.5"><tspan fill="#3ddc97">$ </tspan>npm run darkflag -- scan --explain</text>
+<text class="t l1" x="24" y="88" fill="#c3cad8" font-size="14.5">Mapped 4 routes; 1 behind flags: bulk_export</text>
+<text class="t l2" x="24" y="112" fill="#c3cad8" font-size="14.5">Probing in Sandbox (Production is read, never written):</text>
+<text class="t l3" x="24" y="136" fill="#9fb0d0" font-size="14.5">  as shipped (flags = Production): 1 proven finding(s)</text>
+<text class="t l4" x="24" y="160" fill="#ffb86b" font-size="14.5">  dark (every flag ON)          : 2 proven finding(s)</text>
+<text class="t l5" x="24" y="184" fill="#3ddc97" font-size="14.5">  Sandbox flags restored</text>
+<text class="t l6" x="24" y="208" fill="#f2f5fa" font-size="14.5">2 proven finding(s), 1 invisible to a normal scan:</text>
+<text class="t l7" x="24" y="232" fill="#ff8095" font-size="14.5">  [HIGH] GET /api/admin/export  pii-exposure  (hidden behind bulk_export)</text>
+<text class="t l8" x="24" y="256" fill="#9fb0d0" font-size="14.5">    poc  curl -s http://127.0.0.1:3917/api/admin/export -&gt; 200</text>
+<text class="t l9" x="24" y="280" fill="#7d879c" font-size="14.5">    got  {&quot;customers&quot;:[{&quot;name&quot;:&quot;Asha Rao&quot;,&quot;email&quot;:&quot;a•••@example.com&quot;, …</text>
+<text class="t l10" x="24" y="304" fill="#ff3d5a" font-size="14.5">  [CRITICAL] GET /api/debug/config  secret-leak</text>
+<text class="t l11" x="24" y="328" fill="#7d879c" font-size="14.5">    got  {&quot;region&quot;:&quot;ap-south-1&quot;,&quot;payment_secret&quot;:&quot;••••&quot;}</text>
+<text class="t l12" x="24" y="352" fill="#b39dff" font-size="14.5">Asking Claude for an incident report (no tools; findings are already proven)…</text>
+<text class="t l13" x="24" y="376" fill="#ffb86b" font-size="14.5">▶ HOLD bulk_export</text>
+<text class="t l14" x="24" y="400" fill="#ffb86b" font-size="14.5">▶ WRAP GET /api/debug/config in new kill switch sec_guard_debug_config</text>
+<text class="t l15" x="24" y="424" fill="#9fb0d0" font-size="14.5">  $ flagsmith feature create sec_guard_debug_config --project 56787 …</text>
+<text class="t l16" x="24" y="448" fill="#3ddc97" font-size="14.5">  Approve? [y/N] y</text>
+<text class="t l17" x="24" y="472" fill="#3ddc97" font-size="14.5">  done · committed on branch darkflag/sec_guard_debug_config</text>
+</svg>

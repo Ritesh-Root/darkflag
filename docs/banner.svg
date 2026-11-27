@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="340" viewBox="0 0 1280 340" role="img" aria-label="darkflag: pentest the code hiding behind your OFF feature flags">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#07090f"/>
+      <stop offset="1" stop-color="#121826"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ff3d5a" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#ff3d5a" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#1d2535" stroke-width="1"/>
+    </pattern>
+    <style>
+      .t { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      @keyframes pulse { 0%,100% { opacity: .35 } 50% { opacity: .9 } }
+      @keyframes knob { 0%,40% { transform: translateX(0) } 55%,85% { transform: translateX(56px) } 100% { transform: translateX(0) } }
+      @keyframes track { 0%,40% { fill: #2a3142 } 55%,85% { fill: #ff3d5a } 100% { fill: #2a3142 } }
+      @keyframes reveal { 0%,45% { opacity: 0 } 55%,85% { opacity: 1 } 100% { opacity: 0 } }
+      .glow { animation: pulse 3s ease-in-out infinite; }
+      .knob { animation: knob 6s ease-in-out infinite; }
+      .track { animation: track 6s ease-in-out infinite; }
+      .reveal { animation: reveal 6s ease-in-out infinite; }
+    </style>
+  </defs>
+  <rect width="1280" height="340" fill="url(#bg)"/>
+  <rect width="1280" height="340" fill="url(#grid)" opacity=".6"/>
+
+  <!-- toggle: OFF to the world, ON in the sandbox -->
+  <circle class="glow" cx="1030" cy="170" r="150" fill="url(#glow)"/>
+  <g transform="translate(940,140)">
+    <rect class="track" width="180" height="60" rx="30" fill="#2a3142" stroke="#3a4358" stroke-width="2"/>
+    <g class="knob"><circle cx="34" cy="30" r="24" fill="#e8ecf4"/></g>
+    <text class="t reveal" x="90" y="100" fill="#ff8095" font-size="16" text-anchor="middle">sandbox: every flag ON</text>
+  </g>
+  <text class="t" x="1030" y="120" fill="#7d879c" font-size="15" text-anchor="middle">bulk_export = OFF</text>
+
+  <text class="t" x="80" y="150" fill="#f2f5fa" font-size="76" font-weight="700" letter-spacing="-2">dark<tspan fill="#ff3d5a">flag</tspan></text>
+  <text class="t" x="82" y="198" fill="#c3cad8" font-size="24">Pentest the code hiding behind your OFF feature flags.</text>
+  <text class="t" x="82" y="234" fill="#7d879c" font-size="18">Prove it in a sandbox. Contain it with a kill switch.</text>
+  <g class="t" font-size="14">
+    <rect x="82" y="262" width="214" height="30" rx="15" fill="#1a2132" stroke="#2f384c"/>
+    <text x="189" y="282" fill="#9fb0d0" text-anchor="middle">Toggle Wars · Track 02</text>
+    <rect x="308" y="262" width="164" height="30" rx="15" fill="#1a2132" stroke="#2f384c"/>
+    <text x="390" y="282" fill="#9fb0d0" text-anchor="middle">Flagsmith CLI v2</text>
+    <rect x="484" y="262" width="156" height="30" rx="15" fill="#1a2132" stroke="#2f384c"/>
+    <text x="562" y="282" fill="#3ddc97" text-anchor="middle">252 tests green</text>
+  </g>
+</svg>
