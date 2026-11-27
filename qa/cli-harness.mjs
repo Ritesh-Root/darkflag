@@ -14,12 +14,13 @@ process.argv = [process.execPath, fileURLToPath(source), ...process.argv.slice(2
 const scenario = JSON.parse(process.env.QA_CLI_SCENARIO);
 const events = [];
 let pass = 0;
-const context = createContext({ process: { env: process.env }, console });
+const context = createContext({ process, console });
 const dependencies = {
   'node:fs': { mkdirSync: fs.mkdirSync, readFileSync: fs.readFileSync, writeFileSync: fs.writeFileSync, existsSync: fs.existsSync },
   'node:path': { dirname },
   'node:util': { parseArgs },
   './flagsmith.ts': flagsmith,
+  './state.ts': await import('../agent/state.ts'),
   './scan.ts': {
     scanDir(dir) {
       events.push({ type: 'scanDir', dir });
@@ -47,6 +48,7 @@ const dependencies = {
       if (!scenario.allowPlan) throw new Error('unexpected plan call in QA');
       return [];
     },
+    safe: (s) => s,
     async approveAndRun(actions) {
       events.push({ type: 'approveAndRun', count: actions.length });
       if (actions.length !== 0) throw new Error('unexpected containment action in QA');

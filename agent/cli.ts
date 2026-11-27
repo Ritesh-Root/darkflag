@@ -9,13 +9,14 @@
 // Needs DARKFLAG_PROD_ENV and DARKFLAG_SANDBOX_ENV (client-side environment keys).
 // Autonomous: reading flags, toggling flags in Sandbox, probing. Human-approved: anything
 // that touches Production or the code.
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { parseArgs } from 'node:util';
 import type { ChildProcess } from 'node:child_process';
 import { scanDir } from './scan.ts';
 import { probe, startApp, type Finding } from './probe.ts';
-import { flagStates, setFlags } from './flagsmith.ts';
+import { flagStates, setFlags, identifier } from './flagsmith.ts';
+import { writeState } from './state.ts';
 import { plan, approveAndRun, safe } from './contain.ts';
 
 const { positionals, values } = parseArgs({
@@ -23,20 +24,19 @@ const { positionals, values } = parseArgs({
   options: { app: { type: 'string', default: 'demo/app.js' }, port: { type: 'string', default: '3917' } },
 });
 const command = positionals[0];
-if (command !== 'scan' && command !== 'guard') {
-  console.log('usage: darkflag scan [--app demo/app.js] [--port 3917] | darkflag guard');
-  process.exit(command ? 1 : 0);
-}
-const port = Number(values.port);
+const USAGE = 'usage: darkflag scan [--app demo/app.js] | darkflag guard';
 const prodEnv = process.env.DARKFLAG_PROD_ENV;
 const sandboxEnv = process.env.DARKFLAG_SANDBOX_ENV;
-function die(msg: string): never {
-  console.error(`darkflag: ${msg}`);
-  process.exit(1);
+const port = Number(values.port);
+
+// Every check here runs before darkflag touches Flagsmith or starts the app.
+function checkConfig() {
+  if (!prodEnv || !sandboxEnv) throw new Error('set DARKFLAG_PROD_ENV and DARKFLAG_SANDBOX_ENV');
+  identifier(prodEnv, 'DARKFLAG_PROD_ENV');
+  identifier(sandboxEnv, 'DARKFLAG_SANDBOX_ENV');
+  if (prodEnv === sandboxEnv) throw new Error('refusing to run: Sandbox and Production are the same environment');
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error(`--port must be an integer from 1024 to 65535, got ${values.port}`);
 }
-if (!prodEnv || !sandboxEnv) die('set DARKFLAG_PROD_ENV and DARKFLAG_SANDBOX_ENV');
-if (prodEnv === sandboxEnv) die('refusing to run: Sandbox and Production are the same environment');
-if (!Number.isInteger(port) || port < 1024 || port > 65535) die(`--port must be an integer from 1024 to 65535, got ${values.port}`);
 
 const FINDINGS = '.darkflag/findings.json';
 const key = (f: Finding) => `${f.route}|${f.kind}`;
@@ -74,17 +74,24 @@ async function scan() {
     console.log('Probing in Sandbox (Production is read, never written):');
     shipped = await pass('as shipped (flags = Production)', new Map(flags.map((f) => [f, prod.get(f) ?? false])), routes);
     dark = await pass('dark (every flag ON)          ', new Map(flags.map((f) => [f, true])), routes);
-  } finally {
-    await restore();
-    console.log('  Sandbox flags restored');
+  } catch (probeError) {
+    // Restore even when probing failed, and report both errors if restoring fails too.
+    try {
+      await restore();
+      console.log('  Sandbox flags restored');
+    } catch (restoreError) {
+      throw new Error(`${(probeError as Error).message}; and restoring Sandbox also failed: ${(restoreError as Error).message}`);
+    }
+    throw probeError;
   }
+  await restore();
+  console.log('  Sandbox flags restored');
 
   // Union of both passes: a hole can also exist only as shipped (a flag that gates a fix).
   const seen = new Set(shipped.map(key));
   const byKey = new Map([...dark, ...shipped].map((f) => [key(f), f]));
   const findings = [...byKey.values()].map((f) => ({ ...f, hiddenByFlag: !seen.has(key(f)) }));
-  mkdirSync('.darkflag', { recursive: true });
-  writeFileSync(FINDINGS, JSON.stringify(findings, null, 2));
+  writeState('findings.json', JSON.stringify(findings, null, 2));
 
   console.log(`\n${findings.length} proven finding(s), ${findings.filter((f) => f.hiddenByFlag).length} invisible to a normal scan:`);
   for (const f of findings) {
@@ -97,9 +104,21 @@ async function scan() {
   await approveAndRun(plan(findings, prod, prodEnv!));
 }
 
+function validate(rows: unknown) {
+  if (!Array.isArray(rows)) throw new Error(`invalid findings in ${FINDINGS}: expected an array`);
+  rows.forEach((r: any, i) => {
+    const bad = (why: string) => new Error(`invalid findings in ${FINDINGS} (row ${i + 1}): ${why}`);
+    if (!r || typeof r !== 'object') throw bad('must be an object');
+    if (typeof r.route !== 'string') throw bad('route must be a string');
+    if (!Array.isArray(r.flags) || !r.flags.every((x: unknown) => typeof x === 'string')) throw bad('flags must be a string array');
+    if (typeof r.file !== 'string' || !Number.isInteger(r.line)) throw bad('file and line are required');
+  });
+}
+
 async function guard() {
   if (!existsSync(FINDINGS)) throw new Error('no findings yet: run `darkflag scan` first');
   const findings: Finding[] = JSON.parse(readFileSync(FINDINGS, 'utf8'));
+  validate(findings);
   const prod = flagStates(prodEnv!);
   const live = findings.filter((f) => f.flags.some((flag) => prod.get(flag)));
   if (!live.length) return console.log('Guard: no flag with an open finding is on in Production.');
@@ -107,10 +126,15 @@ async function guard() {
   await approveAndRun(plan(live, prod, prodEnv!));
 }
 
-try {
-  if (command === 'scan') await scan();
-  else await guard();
-} catch (e) {
-  console.error(`darkflag: ${(e as Error).message}`);
-  process.exitCode = 1;
+if (command !== 'scan' && command !== 'guard') {
+  console.log(USAGE);
+} else {
+  try {
+    checkConfig();
+    if (command === 'scan') await scan();
+    else await guard();
+  } catch (e) {
+    console.error(String(e)); // "Error: ..." / "SyntaxError: ..."
+    process.exitCode = 1;
+  }
 }

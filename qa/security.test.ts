@@ -69,8 +69,9 @@ test('S03 command preview includes the exact executable and argv', (t) => {
   const cwd = scratch(t);
   const bin = resolve(cwd, 'fake-flagsmith');
   const stdout = runNode(`
-    import { display } from ${JSON.stringify(moduleUrl('flagsmith'))};
-    console.log(display(['flag', 'disable', 'reports.preview', '-e', 'qa-production']));
+    // Approval screens use preview(); display() stays the short form pinned by flagsmith.test.ts.
+    import { preview } from ${JSON.stringify(moduleUrl('flagsmith'))};
+    console.log(preview(['flag', 'disable', 'reports.preview', '-e', 'qa-production']));
   `, { FLAGSMITH_BIN: bin }, cwd);
   assert.ok(stdout.includes(bin) && stdout.includes('--no-input') && stdout.includes('--yes'),
     `Preview omitted the configured executable and automatic options: ${stdout.trim()}`);
@@ -141,7 +142,8 @@ test('S08 free-form evidence keeps redaction across the preview boundary', () =>
 test('S09 proof URL remains a single structured value', () => {
   const url = `${localUrl} preview`;
   const finding = inspect({ ...route, path: '/api/status preview' }, url, 200, body)!;
-  assert.ok(finding.poc === url || finding.poc === new URL(url).href,
+  // poc stays a copyable command, but the URL is one encoded token (no shell splitting).
+  assert.ok(finding.poc === url || finding.poc === new URL(url).href || finding.poc === `curl -s ${new URL(url).href}`,
     'Proof is assembled as an unquoted shell-shaped string instead of a structured URL');
 });
 

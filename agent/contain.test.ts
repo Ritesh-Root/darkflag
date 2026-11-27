@@ -11,14 +11,14 @@ const route = (p: string) => routes.find((r) => r.path === p)!;
 
 test('wraps an unflagged route in a kill switch the scanner then sees', () => {
   const flag = guardName('GET /api/debug/config');
-  assert.match(flag, /^sec_guard_get_debug_config_[0-9a-f]{6}$/);
+  assert.equal(flag, 'sec_guard_debug_config');
   assert.notEqual(guardName('GET /api/a-b'), guardName('GET /api/a_b'));
   assert.notEqual(guardName('GET /api/x'), guardName('POST /api/x'));
   const patched = wrapRoute(src, route('/api/debug/config').line, flag);
   const after = scanSource(patched, 'demo/app.js').find((r) => r.path === '/api/debug/config')!;
   assert.deepEqual(after.flags, [flag]);
   assert.ok(patched.includes(`async (req, res) => {\n  if (!(await isOn('${flag}'))) return res.status(404)`));
-  assert.throws(() => wrapRoute(patched, route('/api/debug/config').line, flag), /already wrapped/);
+  assert.equal(wrapRoute(patched, route('/api/debug/config').line, flag), patched); // idempotent
   assert.doesNotMatch(wrapRoute(src.replace("'/api/debug/config', (req", "'/api/debug/config', async  (req"), route('/api/debug/config').line, flag), /async\s+async/);
 });
 

@@ -9,7 +9,7 @@
   "scripts": {
     "demo": "node demo/app.js",
     "darkflag": "node --env-file=.env agent/cli.ts",
-    "test": "node --test agent/"
+    "test": "node --test agent/ qa/"
   },
   "engines": {
     "node": ">=23.6"

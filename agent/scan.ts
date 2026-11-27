@@ -3,7 +3,7 @@
 // strings, multi-line calls, named handlers, route() chains and router mount prefixes
 // (app.use('/api', router), across files) are all handled.
 import { parse } from '@babel/parser';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { dirname, extname, join, relative, resolve } from 'node:path';
 
 export type Route = {
@@ -204,7 +204,7 @@ function resolveRoutes(files: Parsed[]): Route[] {
   );
 }
 
-function sourceFiles(dir: string): string[] {
+function sourceFiles(dir: string, root = realpathSync(dir)): string[] {
   const out: string[] = [];
   for (const name of readdirSync(dir).sort()) {
     if (name === 'node_modules' || name.startsWith('.')) continue;
@@ -212,10 +212,13 @@ function sourceFiles(dir: string): string[] {
     let stat;
     try {
       stat = statSync(full);
+      // A symlink out of the chosen tree would scan (and later patch) someone else's code.
+      const real = realpathSync(full);
+      if (real !== root && !real.startsWith(root + '/')) continue;
     } catch {
       continue; // dangling symlink or unreadable entry
     }
-    if (stat.isDirectory()) out.push(...sourceFiles(full));
+    if (stat.isDirectory()) out.push(...sourceFiles(full, root));
     else if (stat.isFile() && SOURCE.test(name)) out.push(full);
   }
   return out;

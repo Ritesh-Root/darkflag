@@ -6,6 +6,7 @@ import {
 import { delimiter, join, resolve } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { guardName, plan, wrapRoute } from '../agent/contain.ts';
+import { preview } from '../agent/flagsmith.ts';
 import type { Finding } from '../agent/probe.ts';
 import { scanSource } from '../agent/scan.ts';
 
@@ -263,6 +264,9 @@ test('plan / no findings', () => {
   assert.deepEqual(plan([], new Map([['alpha', true]]), 'qa-production'), []);
 });
 
+// Feature commands name the project from flagsmith.json (security review S10).
+const project = existsSync('flagsmith.json') ? ['--project', String(JSON.parse(readFileSync('flagsmith.json', 'utf8')).project)] : [];
+
 const states = ['on', 'off', 'missing'] as const;
 type State = typeof states[number];
 
@@ -276,11 +280,14 @@ function matrixCase(combination: State[]) {
   if (!names.length) {
     assert.deepEqual(actions.map(({ title, commands }) => ({ title, commands })), [{
       title: 'WRAP GET /api/sample in new kill switch sec_guard_sample',
+      // Updated after security review S03/S11: the approver sees the exact executable, the
+      // appended flags, the inserted line and the full git/gh arguments.
       commands: [
-        'flagsmith feature create sec_guard_sample --description "darkflag kill switch for GET /api/sample. Off = route returns 404."',
-        'patch app.js:1',
-        'git switch -c darkflag/sec_guard_sample && git commit',
-        'gh pr create',
+        preview(['feature', 'create', 'sec_guard_sample', ...project, '--description', 'darkflag kill switch for GET /api/sample. Off = route returns 404.']),
+        "edit app.js:1  + if (!(await isOn('sec_guard_sample'))) return res.status(404).end();",
+        'git switch -c darkflag/sec_guard_sample',
+        'git commit -m "darkflag: put GET /api/sample behind kill switch sec_guard_sample" -- app.js',
+        'gh pr create --fill --head darkflag/sec_guard_sample',
       ],
     }]);
     return;
@@ -288,11 +295,11 @@ function matrixCase(combination: State[]) {
   const active = names.filter((_, i) => combination[i] === 'on');
   if (active.length) {
     assert.deepEqual(actions.map((action) => action.title), active.map((name) => `KILL ${name} in Production`));
-    assert.deepEqual(actions.map((action) => action.commands), active.map((name) => [`flagsmith flag disable ${name} -e qa-production`]));
+    assert.deepEqual(actions.map((action) => action.commands), active.map((name) => [preview(['flag', 'disable', name, '-e', 'qa-production'])]));
   } else {
     assert.deepEqual(actions.map((action) => action.title), names.map((name) => `HOLD ${name}`));
     assert.deepEqual(actions.map((action) => action.commands), names.map((name) => [
-      `flagsmith feature update ${name} --description "SECURITY HOLD (darkflag): enabling this exposes GET /api/sample (pii-exposure). Fix before release."`,
+      preview(['feature', 'update', name, ...project, '--description', 'SECURITY HOLD (darkflag): enabling this exposes GET /api/sample (pii-exposure). Fix before release.']),
     ]));
     for (const [i, action] of actions.entries()) {
       assert.match(action.why, combination[i] === 'off' ? /\bOFF in Production\b/ : /\bunknown\b/i);
