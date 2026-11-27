@@ -21,6 +21,7 @@ const dependencies = {
   'node:util': { parseArgs },
   './flagsmith.ts': flagsmith,
   './state.ts': await import('../agent/state.ts'),
+  './explain.ts': { explain() { events.push({ type: 'explain' }); return null; } },
   './scan.ts': {
     scanDir(dir) {
       events.push({ type: 'scanDir', dir });

@@ -17,11 +17,16 @@ import { scanDir } from './scan.ts';
 import { probe, startApp, type Finding } from './probe.ts';
 import { flagStates, setFlags, identifier } from './flagsmith.ts';
 import { writeState } from './state.ts';
+import { explain } from './explain.ts';
 import { plan, approveAndRun, safe } from './contain.ts';
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
-  options: { app: { type: 'string', default: 'demo/app.js' }, port: { type: 'string', default: '3917' } },
+  options: {
+    app: { type: 'string', default: 'demo/app.js' },
+    port: { type: 'string', default: '3917' },
+    explain: { type: 'boolean', default: false },
+  },
 });
 const command = positionals[0];
 const USAGE = 'usage: darkflag scan [--app demo/app.js] | darkflag guard';
@@ -101,7 +106,13 @@ async function scan() {
     out(`    poc  ${f.poc}   (with ${f.flags.join(', ') || 'no flag'} on) -> ${f.status}`);
     out(`    got  ${f.excerpt}`);
   }
-  await approveAndRun(plan(findings, prod, prodEnv!));
+  const actions = plan(findings, prod, prodEnv!);
+  if (values.explain && findings.length) {
+    console.log(`\nAsking Claude for an incident report (no tools; findings are already proven)...`);
+    const report = explain(findings, actions.map((a) => a.title));
+    if (report) console.log(`\n${safe(report)}\n  saved to .darkflag/report.md`);
+  }
+  await approveAndRun(actions);
 }
 
 function validate(rows: unknown) {
