@@ -3,15 +3,20 @@
   "version": "0.1.0",
   "description": "Pentest the code hiding behind your off feature flags, then contain what you find with a human-approved Flagsmith kill switch.",
   "type": "module",
-  "bin": { "darkflag": "agent/cli.ts" },
+  "bin": {
+    "darkflag": "agent/cli.ts"
+  },
   "scripts": {
     "demo": "node demo/app.js",
     "darkflag": "node --env-file=.env agent/cli.ts",
     "test": "node --test agent/"
   },
-  "engines": { "node": ">=23.6" },
+  "engines": {
+    "node": ">=23.6"
+  },
   "license": "MIT",
   "dependencies": {
+    "@babel/parser": "^7.29.15",
     "@flagsmith/nodejs": "^9.5.0",
     "express": "^5.1.0"
   }

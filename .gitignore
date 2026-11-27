@@ -1,3 +1,5 @@
 node_modules/
 .env
 .darkflag/
+qa/tmp/
+qa/.case-*/
