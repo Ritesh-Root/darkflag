@@ -6,7 +6,7 @@
   "bin": { "darkflag": "agent/cli.ts" },
   "scripts": {
     "demo": "node demo/app.js",
-    "darkflag": "node agent/cli.ts",
+    "darkflag": "node --env-file=.env agent/cli.ts",
     "test": "node --test agent/"
   },
   "engines": { "node": ">=23.6" },
