@@ -16,13 +16,18 @@ import type { ChildProcess } from 'node:child_process';
 import { scanDir } from './scan.ts';
 import { probe, startApp, type Finding } from './probe.ts';
 import { flagStates, setFlags } from './flagsmith.ts';
-import { plan, approveAndRun } from './contain.ts';
+import { plan, approveAndRun, safe } from './contain.ts';
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
   options: { app: { type: 'string', default: 'demo/app.js' }, port: { type: 'string', default: '3917' } },
 });
 const command = positionals[0];
+if (command !== 'scan' && command !== 'guard') {
+  console.log('usage: darkflag scan [--app demo/app.js] [--port 3917] | darkflag guard');
+  process.exit(command ? 1 : 0);
+}
+const port = Number(values.port);
 const prodEnv = process.env.DARKFLAG_PROD_ENV;
 const sandboxEnv = process.env.DARKFLAG_SANDBOX_ENV;
 function die(msg: string): never {
@@ -31,6 +36,7 @@ function die(msg: string): never {
 }
 if (!prodEnv || !sandboxEnv) die('set DARKFLAG_PROD_ENV and DARKFLAG_SANDBOX_ENV');
 if (prodEnv === sandboxEnv) die('refusing to run: Sandbox and Production are the same environment');
+if (!Number.isInteger(port) || port < 1024 || port > 65535) die(`--port must be an integer from 1024 to 65535, got ${values.port}`);
 
 const FINDINGS = '.darkflag/findings.json';
 const key = (f: Finding) => `${f.route}|${f.kind}`;
@@ -38,9 +44,9 @@ let running: ChildProcess | undefined;
 
 async function pass(name: string, want: Map<string, boolean>, routes: ReturnType<typeof scanDir>): Promise<Finding[]> {
   await setFlags(want, sandboxEnv!);
-  const app = (running = await startApp(values.app!, sandboxEnv!, Number(values.port)));
+  const app = (running = await startApp(values.app!, sandboxEnv!, port));
   try {
-    const found = await probe(routes, Number(values.port));
+    const found = await probe(routes, port);
     console.log(`  ${name}: ${found.length} proven finding(s)`);
     return found;
   } finally {
@@ -73,17 +79,20 @@ async function scan() {
     console.log('  Sandbox flags restored');
   }
 
+  // Union of both passes: a hole can also exist only as shipped (a flag that gates a fix).
   const seen = new Set(shipped.map(key));
-  const findings = dark.map((f) => ({ ...f, hiddenByFlag: !seen.has(key(f)) }));
+  const byKey = new Map([...dark, ...shipped].map((f) => [key(f), f]));
+  const findings = [...byKey.values()].map((f) => ({ ...f, hiddenByFlag: !seen.has(key(f)) }));
   mkdirSync('.darkflag', { recursive: true });
   writeFileSync(FINDINGS, JSON.stringify(findings, null, 2));
 
   console.log(`\n${findings.length} proven finding(s), ${findings.filter((f) => f.hiddenByFlag).length} invisible to a normal scan:`);
   for (const f of findings) {
-    console.log(`\n  [${f.severity.toUpperCase()}] ${f.route}  ${f.kind}${f.hiddenByFlag ? `  (hidden behind ${f.flags.join(', ')})` : ''}`);
-    console.log(`    at   ${f.file}:${f.line}`);
-    console.log(`    poc  ${f.poc}   (with ${f.flags.join(', ') || 'no flag'} on) -> ${f.status}`);
-    console.log(`    got  ${f.excerpt}`);
+    const out = (s: string) => console.log(safe(s));
+    out(`\n  [${f.severity.toUpperCase()}] ${f.route}  ${f.kind}${f.hiddenByFlag ? `  (hidden behind ${f.flags.join(', ')})` : ''}`);
+    out(`    at   ${f.file}:${f.line}`);
+    out(`    poc  ${f.poc}   (with ${f.flags.join(', ') || 'no flag'} on) -> ${f.status}`);
+    out(`    got  ${f.excerpt}`);
   }
   await approveAndRun(plan(findings, prod, prodEnv!));
 }
@@ -100,8 +109,7 @@ async function guard() {
 
 try {
   if (command === 'scan') await scan();
-  else if (command === 'guard') await guard();
-  else console.log('usage: darkflag scan [--app demo/app.js] | darkflag guard');
+  else await guard();
 } catch (e) {
   console.error(`darkflag: ${(e as Error).message}`);
   process.exitCode = 1;

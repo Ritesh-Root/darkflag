@@ -18,22 +18,32 @@ export type Finding = {
   bodySha256: string;
 };
 
+const LIVE_KEY = /\b((?:sk|rk|pk)_live_)[A-Za-z0-9]+/gi;
+const SECRET_FIELD = /("[\w-]*(?:secret|password|passwd|token|api_?key|private_?key)[\w-]*"\s*:\s*")((?:[^"\\]|\\.)*)"/gi;
+const EMAIL = /([^\s"'<>@,;:(){}\[\]])[^\s"<>@,;:(){}\[\]]*@([\p{L}\p{N}-]+\.)+[\p{L}]{2,}/gu;
+
 const DETECTORS: { kind: string; severity: Finding['severity']; re: RegExp }[] = [
-  { kind: 'secret-leak', severity: 'critical', re: /\b(sk|rk|pk)_live_[A-Za-z0-9]{8,}|"[\w-]*(secret|password|token|api_?key)[\w-]*"\s*:\s*"[^"]{8,}"/i },
-  { kind: 'pii-exposure', severity: 'high', re: /[\w.+-]+@[\w-]+\.[\w.]+/ },
+  { kind: 'secret-leak', severity: 'critical', re: /\b(sk|rk|pk)_live_[A-Za-z0-9]{8,}|"[\w-]*(secret|password|passwd|token|api_?key|private_?key)[\w-]*"\s*:\s*"[^"]{8,}"/i },
+  { kind: 'pii-exposure', severity: 'high', re: new RegExp(EMAIL.source, 'u') },
 ];
+
+// JSON may escape characters as \uXXXX; decode them so detection and redaction see the real text.
+function unescape(body: string): string {
+  return body.replace(/\\u([0-9a-f]{4})/gi, (_, h) => String.fromCharCode(parseInt(h, 16)));
+}
 
 // Keep evidence useful without re-leaking the secret into reports and logs.
 export function redact(s: string): string {
-  return s
-    .replace(/\b((?:sk|rk|pk)_live_)[A-Za-z0-9]+/g, '$1••••')
-    .replace(/("[\w-]*(?:secret|password|token|api_?key)[\w-]*"\s*:\s*")[^"]{4}[^"]*"/gi, '$1••••"')
-    .replace(/([\w.+-])[\w.+-]*@/g, '$1•••@');
+  return unescape(s)
+    .replace(LIVE_KEY, '$1••••')
+    .replace(SECRET_FIELD, '$1••••"')
+    .replace(EMAIL, (m, first) => `${first}•••@${m.slice(m.indexOf('@') + 1)}`);
 }
 
 export function inspect(route: Route, url: string, status: number, body: string): Finding | null {
   if (status < 200 || status >= 300) return null;
-  const hit = DETECTORS.find((d) => d.re.test(body));
+  const text = unescape(body);
+  const hit = DETECTORS.find((d) => d.re.test(text));
   if (!hit) return null;
   return {
     route: `${route.method} ${route.path}`,
@@ -44,14 +54,15 @@ export function inspect(route: Route, url: string, status: number, body: string)
     severity: hit.severity,
     poc: `curl -s ${url}`,
     status,
-    excerpt: redact(body.slice(0, 160)),
+    // Redact the whole body first: cutting first could leave half a secret unmasked.
+    excerpt: redact(body).slice(0, 160),
     bodySha256: createHash('sha256').update(body).digest('hex'),
   };
 }
 
 async function listening(port: number): Promise<boolean> {
   try {
-    await fetch(`http://127.0.0.1:${port}/`);
+    await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(1000) });
     return true;
   } catch {
     return false;
@@ -62,7 +73,8 @@ export async function startApp(entry: string, envKey: string, port: number): Pro
   // Something else on the port would answer the probes and fake a clean result.
   if (await listening(port)) throw new Error(`port ${port} is already in use; pick another with --port`);
   const child = spawn(process.execPath, [entry], {
-    env: { ...process.env, FLAGSMITH_ENVIRONMENT_KEY: envKey, PORT: String(port) },
+    // The target is untrusted: give it only what it needs, never the operator's API keys.
+    env: { PATH: process.env.PATH ?? '', FLAGSMITH_ENVIRONMENT_KEY: envKey, PORT: String(port) },
     stdio: 'ignore',
   });
   for (let i = 0; i < 40; i++) {
@@ -78,9 +90,14 @@ export async function probe(routes: Route[], port: number): Promise<Finding[]> {
   const findings: Finding[] = [];
   for (const route of routes.filter((r) => r.method === 'GET')) {
     const url = `http://127.0.0.1:${port}${route.path.replace(/:\w+/g, '1')}`;
-    const res = await fetch(url);
-    const finding = inspect(route, url, res.status, await res.text());
-    if (finding) findings.push(finding);
+    try {
+      // Never follow redirects: a 3xx is not proof, and following could leave localhost.
+      const res = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(5000) });
+      const finding = inspect(route, url, res.status, await res.text());
+      if (finding) findings.push(finding);
+    } catch (e) {
+      console.log(`  ! ${route.method} ${route.path}: ${(e as Error).message} (skipped)`);
+    }
   }
   return findings;
 }

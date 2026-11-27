@@ -23,8 +23,14 @@ function sourceFiles(dir: string): string[] {
   for (const name of readdirSync(dir)) {
     if (name === 'node_modules' || name.startsWith('.')) continue;
     const full = join(dir, name);
-    if (statSync(full).isDirectory()) out.push(...sourceFiles(full));
-    else if (SOURCE.test(name)) out.push(full);
+    let stat;
+    try {
+      stat = statSync(full);
+    } catch {
+      continue; // dangling symlink or unreadable entry
+    }
+    if (stat.isDirectory()) out.push(...sourceFiles(full));
+    else if (stat.isFile() && SOURCE.test(name)) out.push(full);
   }
   return out;
 }

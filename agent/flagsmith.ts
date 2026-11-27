@@ -7,15 +7,16 @@ const BIN = process.env.FLAGSMITH_BIN ?? 'flagsmith';
 
 export function cli(args: string[]): string {
   mkdirSync('.darkflag', { recursive: true });
-  appendFileSync('.darkflag/audit.log', `${new Date().toISOString()} flagsmith ${args.join(' ')}\n`);
+  appendFileSync('.darkflag/audit.log', `${new Date().toISOString()} ${JSON.stringify(['flagsmith', ...args])}\n`);
   const env = { ...process.env };
   // CLI v2 rejects legacy 40-hex user tokens; drop one so the keychain login is used.
-  if (/^[0-9a-f]{40}$/.test(env.FLAGSMITH_API_KEY ?? '')) delete env.FLAGSMITH_API_KEY;
+  if (/^[0-9a-f]{40}$/i.test(env.FLAGSMITH_API_KEY ?? '')) delete env.FLAGSMITH_API_KEY;
   // --yes: darkflag asks the human itself (contain.ts) before any Production write.
-  const r = spawnSync(BIN, [...args, '--no-input', '--yes'], { encoding: 'utf8', env });
+  const r = spawnSync(BIN, [...args, '--no-input', '--yes'], { encoding: 'utf8', env, timeout: 60_000 });
   // CLI v2.0.0 exits 0 even on errors, so also treat "Error:" on stderr as failure.
   if (r.error || r.status !== 0 || /^Error:/m.test(r.stderr)) {
-    throw new Error(`${display(args)} failed: ${(r.stderr || String(r.error)).split('\n')[0]}`);
+    const why = r.error?.message ?? (r.stderr.match(/^Error:.*$/m)?.[0] || r.stderr.trim().split('\n')[0] || `exit status ${r.status}`);
+    throw new Error(`${display(args)} failed: ${why}`);
   }
   return r.stdout;
 }
