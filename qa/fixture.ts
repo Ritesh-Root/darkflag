@@ -32,6 +32,8 @@ export function fixture(t: TestContext, replies: Reply[] = []) {
       // A minimal environment keeps credentials and Node preload options out of the fixture.
       PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
       FLAGSMITH_BIN: fakeBin,
+      // These fakes script one confirming read; the live edge-cache settle is tested in agent/.
+      DARKFLAG_SETTLE: '1',
       QA_FAKE_CALLS: callsPath,
       QA_FAKE_REPLIES: repliesPath,
     },

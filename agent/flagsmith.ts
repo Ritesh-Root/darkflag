@@ -65,10 +65,15 @@ export const setFlagArgs = (flag: string, on: boolean, env: string) => [
 export async function setFlags(want: Map<string, boolean>, env: string): Promise<void> {
   const now = flagStates(env);
   for (const [flag, on] of want) if (now.get(flag) !== on) cli(setFlagArgs(flag, on, env));
-  // The SDK reads through Flagsmith's edge cache, so wait until it serves the new state.
-  for (let i = 0; i < 30; i++) {
+  // The SDK reads through Flagsmith's edge cache, and different edge nodes catch up at
+  // different times. One matching read is not enough (a scan once probed a stale node and
+  // missed a hidden route), so require `settle` matching reads in a row.
+  const settle = Number(process.env.DARKFLAG_SETTLE ?? 3);
+  let streak = 0;
+  for (let i = 0; i < 29 + settle; i++) {
     const served = servedStates(env);
-    if ([...want].every(([f, on]) => served.get(f) === on)) return;
+    streak = [...want].every(([f, on]) => served.get(f) === on) ? streak + 1 : 0;
+    if (streak >= settle) return;
     await new Promise((r) => setTimeout(r, 1000));
   }
   throw new Error('Flagsmith did not serve the requested flag states within 30 s');
