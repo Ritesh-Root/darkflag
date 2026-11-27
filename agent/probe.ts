@@ -49,18 +49,26 @@ export function inspect(route: Route, url: string, status: number, body: string)
   };
 }
 
+async function listening(port: number): Promise<boolean> {
+  try {
+    await fetch(`http://127.0.0.1:${port}/`);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function startApp(entry: string, envKey: string, port: number): Promise<ChildProcess> {
+  // Something else on the port would answer the probes and fake a clean result.
+  if (await listening(port)) throw new Error(`port ${port} is already in use; pick another with --port`);
   const child = spawn(process.execPath, [entry], {
     env: { ...process.env, FLAGSMITH_ENVIRONMENT_KEY: envKey, PORT: String(port) },
     stdio: 'ignore',
   });
   for (let i = 0; i < 40; i++) {
-    try {
-      await fetch(`http://127.0.0.1:${port}/`);
-      return child;
-    } catch {
-      await new Promise((r) => setTimeout(r, 250));
-    }
+    if (child.exitCode !== null) throw new Error(`target app exited with code ${child.exitCode} before listening`);
+    if (await listening(port)) return child;
+    await new Promise((r) => setTimeout(r, 250));
   }
   child.kill();
   throw new Error(`target app did not start on port ${port}`);

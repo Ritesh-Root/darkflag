@@ -83,7 +83,12 @@ export async function approveAndRun(actions: Action[]): Promise<void> {
     for (const a of actions) {
       console.log(`\n▶ ${a.title}\n  why: ${a.why}`);
       for (const c of a.commands) console.log(`  $ ${c}`);
-      const answer = await rl.question('  Approve? [y/N] ');
+      // Ctrl+D or Ctrl+C at the prompt means no, and stops asking.
+      const answer = await rl.question('  Approve? [y/N] ').catch(() => null);
+      if (answer === null) {
+        console.log('\n  aborted: nothing else will run');
+        return;
+      }
       if (answer.trim().toLowerCase() !== 'y') {
         console.log('  skipped');
         continue;

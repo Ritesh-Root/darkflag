@@ -12,6 +12,7 @@
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { parseArgs } from 'node:util';
+import type { ChildProcess } from 'node:child_process';
 import { scanDir } from './scan.ts';
 import { probe, startApp, type Finding } from './probe.ts';
 import { flagStates, setFlags } from './flagsmith.ts';
@@ -24,15 +25,20 @@ const { positionals, values } = parseArgs({
 const command = positionals[0];
 const prodEnv = process.env.DARKFLAG_PROD_ENV;
 const sandboxEnv = process.env.DARKFLAG_SANDBOX_ENV;
-if (!prodEnv || !sandboxEnv) throw new Error('set DARKFLAG_PROD_ENV and DARKFLAG_SANDBOX_ENV');
-if (prodEnv === sandboxEnv) throw new Error('refusing to run: Sandbox and Production are the same environment');
+function die(msg: string): never {
+  console.error(`darkflag: ${msg}`);
+  process.exit(1);
+}
+if (!prodEnv || !sandboxEnv) die('set DARKFLAG_PROD_ENV and DARKFLAG_SANDBOX_ENV');
+if (prodEnv === sandboxEnv) die('refusing to run: Sandbox and Production are the same environment');
 
 const FINDINGS = '.darkflag/findings.json';
 const key = (f: Finding) => `${f.route}|${f.kind}`;
+let running: ChildProcess | undefined;
 
 async function pass(name: string, want: Map<string, boolean>, routes: ReturnType<typeof scanDir>): Promise<Finding[]> {
   await setFlags(want, sandboxEnv!);
-  const app = await startApp(values.app!, sandboxEnv!, Number(values.port));
+  const app = (running = await startApp(values.app!, sandboxEnv!, Number(values.port)));
   try {
     const found = await probe(routes, Number(values.port));
     console.log(`  ${name}: ${found.length} proven finding(s)`);
@@ -49,13 +55,21 @@ async function scan() {
 
   const prod = flagStates(prodEnv!);
   const original = flagStates(sandboxEnv!);
+  const restore = () => setFlags(new Map(flags.map((f) => [f, original.get(f) ?? false])), sandboxEnv!);
+  // Ctrl+C mid-scan must not leave dark flags switched on in Sandbox.
+  process.once('SIGINT', async () => {
+    console.log('\n  interrupted: restoring Sandbox flags...');
+    running?.kill();
+    await restore().catch((e) => console.error(`darkflag: restore failed: ${e.message}`));
+    process.exit(130);
+  });
   let shipped: Finding[], dark: Finding[];
   try {
     console.log('Probing in Sandbox (Production is read, never written):');
     shipped = await pass('as shipped (flags = Production)', new Map(flags.map((f) => [f, prod.get(f) ?? false])), routes);
     dark = await pass('dark (every flag ON)          ', new Map(flags.map((f) => [f, true])), routes);
   } finally {
-    await setFlags(new Map(flags.map((f) => [f, original.get(f) ?? false])), sandboxEnv!);
+    await restore();
     console.log('  Sandbox flags restored');
   }
 
@@ -84,6 +98,11 @@ async function guard() {
   await approveAndRun(plan(live, prod, prodEnv!));
 }
 
-if (command === 'scan') await scan();
-else if (command === 'guard') await guard();
-else console.log('usage: darkflag scan [--app demo/app.js] | darkflag guard');
+try {
+  if (command === 'scan') await scan();
+  else if (command === 'guard') await guard();
+  else console.log('usage: darkflag scan [--app demo/app.js] | darkflag guard');
+} catch (e) {
+  console.error(`darkflag: ${(e as Error).message}`);
+  process.exitCode = 1;
+}
