@@ -23,6 +23,14 @@ test('untrusted code and response text stay inside the <untrusted> fence', () =>
   assert.doesNotMatch(prompt.slice(0, open) + prompt.slice(close), /ignore previous instructions/);
 });
 
+test('the prompt states each flag\'s real Production state', () => {
+  const hidden = { ...finding, route: 'GET /api/admin/export', flags: ['bulk_export'] };
+  const prompt = buildPrompt([hidden], [], new Map([['bulk_export', false]]));
+  assert.match(prompt, /bulk_export \(Production: OFF\)/);
+  assert.match(prompt, /exposed in Production right now: NO/);
+  assert.match(buildPrompt([hidden], [], new Map([['bulk_export', true]])), /right now: YES/);
+});
+
 test('a failing claude binary gives no report instead of crashing', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'darkflag-explain-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

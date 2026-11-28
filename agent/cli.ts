@@ -109,7 +109,7 @@ async function scan() {
   const actions = plan(findings, prod, prodEnv!);
   if (values.explain && findings.length) {
     console.log(`\nAsking Claude for an incident report (no tools; findings are already proven)...`);
-    const report = explain(findings, actions.map((a) => a.title));
+    const report = explain(findings, actions.map((a) => a.title), prod);
     if (report) console.log(`\n${safe(report)}\n  saved to .darkflag/report.md`);
   }
   await approveAndRun(actions);
